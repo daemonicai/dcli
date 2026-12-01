@@ -42,7 +42,7 @@ gates:
 deps:
 	@fail=0; \
 	dotnet --version >/dev/null 2>&1 || { echo "MISSING dotnet — brew install --cask dotnet-sdk"; fail=1; }; \
-	dotnet --version 2>/dev/null | grep -qE '^10\.0\.([3-9][0-9]{2})' || { echo "WRONG VERSION dotnet — need 10.0.300+"; fail=1; }; \
+	dotnet --version 2>/dev/null | grep -qE '^10\.0\.[4-9][0-9]{2}' || { echo "WRONG VERSION dotnet — need 10.0.400+"; fail=1; }; \
 	openspec --version >/dev/null 2>&1 || { echo "MISSING openspec — npm install -g @fission-ai/openspec"; fail=1; }; \
 	openspec --version 2>/dev/null | grep -q '^2\.' || { echo "WRONG VERSION openspec — need 2.x"; fail=1; }; \
 	gh --version >/dev/null 2>&1 || { echo "MISSING gh — brew install gh"; fail=1; }; \

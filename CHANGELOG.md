@@ -13,6 +13,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- **Source Link tooling moved off a vulnerable release.** `Microsoft.SourceLink.GitHub` is bumped
+  from 8.0.0 to 10.0.404. 8.0.0 depends on `Microsoft.Build.Tasks.Git` 8.0.0, flagged by
+  [GHSA-23fw-v26w-5fgq](https://github.com/advisories/GHSA-23fw-v26w-5fgq) (CVE-2026-62900, .NET
+  information disclosure) with no patched 8.x release. Build-time only (`PrivateAssets="All"`):
+  package consumers gain no new dependency. The build SDK floor moves to 10.0.400 (`global.json`).
+
 - **VT-escape injection gap closed.** Consumer text passed to `Segment`, `Line.FromText`, or
   `LineBuilder` is now sanitized at construction. A raw escape sequence embedded in user-supplied
   text could previously defeat the synchronized-output fence, reposition the cursor, or trigger

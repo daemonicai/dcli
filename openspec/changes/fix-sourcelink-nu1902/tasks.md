@@ -8,8 +8,9 @@
 
 ## 2. Verify packaging and record the fix
 
-- [ ] 2.1 Run `dotnet pack -c Release` for `src/Dcli` and `src/Dcli.Testing`; verify each produces a `.nupkg` and `.snupkg`, and the packed PDB carries a Source Link map to the GitHub repository
-- [ ] 2.2 Add a `### Security` entry to `CHANGELOG.md` `[Unreleased]` naming GHSA-23fw-v26w-5fgq and the SourceLink bump; verify `make format` still passes
+- [x] 2.1 Run `dotnet pack -c Release` for `src/Dcli` and `src/Dcli.Testing`; verify each produces a `.nupkg` and `.snupkg`, and the packed PDB carries a Source Link map to the GitHub repository
+- [x] 2.2 Add a `### Security` entry to `CHANGELOG.md` `[Unreleased]` naming GHSA-23fw-v26w-5fgq and the SourceLink bump; verify `make format` still passes
+- [x] 2.3 Carry the `global.json` SDK bump to 10.0.400 (made by Emmz): update the .NET SDK row in `docs/dependencies.md` and the `make deps` version check to 10.0.400+; verify `make deps` prints `DEPS_EXIT:0` with SDK 10.0.404 and that the check rejects a 10.0.3xx version string
 
 ## 3. Harden Makefile change discovery
 

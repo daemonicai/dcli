@@ -14,5 +14,5 @@
 
 ## 3. Harden Makefile change discovery
 
-- [ ] 3.1 Rewrite `validate` and `changes` in `Makefile` to loop over `openspec/changes/*/` inside the shell, skip `archive`, and quote every name, so no folder name is ever pasted into recipe text; remove the `CHANGES` make variable; verify `make validate` and `make changes` list and validate `fix-sourcelink-nu1902`
-- [ ] 3.2 Verify a hostile folder name is inert: create `openspec/changes/x;touch pwned/` (or equivalent) in a scratch copy, run `make changes` and `make validate`, and confirm no `pwned` file appears; remove the folder afterwards
+- [x] 3.1 Rewrite `validate` and `changes` in `Makefile` to loop over `openspec/changes/*/` inside the shell, skip `archive`, and quote every name, so no folder name is ever pasted into recipe text; remove the `CHANGES` make variable; verify `make validate` and `make changes` list and validate `fix-sourcelink-nu1902`
+- [x] 3.2 Verify a hostile folder name is inert: create `openspec/changes/x;touch pwned/` (or equivalent) in a scratch copy, run `make changes` and `make validate`, and confirm no `pwned` file appears; remove the folder afterwards

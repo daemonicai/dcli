@@ -2,9 +2,9 @@
 
 ## 1. Bump Source Link and restore the gates
 
-- [ ] 1.1 Change `Microsoft.SourceLink.GitHub` from 8.0.0 to 10.0.404 in `src/Dcli/Dcli.csproj` and `src/Dcli.Testing/Dcli.Testing.csproj`; verify `dotnet restore` succeeds with no `NU190x` diagnostics
-- [ ] 1.2 Run `dotnet list package --vulnerable --include-transitive` across the solution; verify it reports no vulnerable packages
-- [ ] 1.3 Run `make gates`; verify `BUILD_EXIT:0`, `TEST_EXIT:0`, `FORMAT_EXIT:0` and `VALIDATE_EXIT:0`
+- [x] 1.1 Change `Microsoft.SourceLink.GitHub` from 8.0.0 to 10.0.404 in `src/Dcli/Dcli.csproj` and `src/Dcli.Testing/Dcli.Testing.csproj`; verify `dotnet restore` succeeds with no `NU190x` diagnostics
+- [x] 1.2 Run `dotnet list package --vulnerable --include-transitive` across the solution; verify it reports no vulnerable packages
+- [x] 1.3 Run `make gates`; verify `BUILD_EXIT:0`, `TEST_EXIT:0`, `FORMAT_EXIT:0` and `VALIDATE_EXIT:0`
 
 ## 2. Verify packaging and record the fix
 

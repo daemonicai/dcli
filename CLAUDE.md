@@ -11,112 +11,47 @@ work flows through a change in `openspec/changes/`.
 ### Where to look for historical context on a shipped change
 
 The OpenSpec archive (`openspec/changes/archive/YYYY-MM-DD-<name>/`) contains the spec deltas for every
-shipped change. Alongside `proposal.md` / `design.md` / `specs/**/*.md` / `tasks.md` there may also be a
-**`DEVLOG.md`** — a working note kept by the orchestrator while the change was being applied. It captures
-the *narrative* the spec files don't: per-section status, decisions made under uncertainty, deviations
-from the original plan, bugs surfaced during implementation, and human-in-the-loop verifications. When a
-new session needs context on *how* a prior change was built (not just *what* it specified), read the
-archived `DEVLOG.md` for that change. Newly-active changes also keep a `DEVLOG.md` inside the change
-directory while in-flight; when the change archives, the DEVLOG moves with it.
+shipped change. Alongside `proposal.md` / `design.md` / `specs/**/*.md` / `tasks.md`, changes shipped
+before the emmz migration may have a **`DEVLOG.md`** — the narrative the spec files don't hold:
+per-section status, decisions made under uncertainty, deviations from the plan, bugs surfaced during
+implementation, and human-in-the-loop verifications. Newer changes keep the same narrative as
+timestamped notes in a `devlog/` folder (see `/emmz:devlog`). When a new session needs context on *how*
+a prior change was built (not just *what* it specified), read those.
 
-### Commands
+## Project notes
 
-> The solution itself is created by section 1 of the first change. Before that, only `openspec` commands apply.
+### Binding decisions
 
-- Build: `dotnet build` — must be clean (analyzers run as **warnings-as-errors**; nullable enabled).
-- Test: `dotnet test` — all green.
-- Format: `dotnet format --verify-no-changes` — clean.
-- Validate a change: `openspec validate <change-name> --strict`.
-- List changes: `openspec list` (or the directories under `openspec/changes/`, excluding `archive/`).
+Originally set in `openspec/changes/archive/2026-05-28-core-rendering-architecture/design.md`
+(`## Decisions`); VT sanitization in `…/2026-05-29-vt-escape-sanitization/design.md`. If a task seems
+to need breaking one, stop and ask.
 
----
+- **Inline rendering only.** Native scrollback, no alternate screen. Above the **commit horizon** is
+  frozen and terminal-owned; only the live window (`rows − fixedRegionHeight`) is re-renderable.
+- **dcli = mechanics + rendering; the consumer owns data + semantics.** No RPC/JSONL or app protocol,
+  no meaning of content, no notion of "accepting" or "a Turn". The package stays protocol-free.
+- **Content model ≠ visual model.** Flat `Segment → Line → LineObject (TextBlock | Collapsible)`; all
+  width/wrap/`wcwidth` logic behind `Render(width)`; style lives on the `Segment`, never in the text.
+- **One styling primitive:** a single `Segment`/`Style` (+ `[Flags] Format`). No markup-string parser.
+- **Collapsibles are one-way** (monotonic height); an oversized expansion reprints into the flow.
+- **Fixed region:** component stack, at most one overlay (`OverlayState`), intercept-chain key routing,
+  `MaxHeight` budget (status always shown, caret line always visible, dropdown absorbs the squeeze).
+- **Raw-mode input:** own `termios`/Win32 shims, no `Console.ReadKey`, one `VtInputParser`, modern VT
+  terminals only.
+- **Render loop:** single-writer actor owns UI state, stdout and the raw-mode session; inbound and
+  outbound `Channel`s; fire-and-forget API. Nothing else writes stdout.
 
-# OpenSpec Apply Workflow
+### Hazards
 
-**This section is authoritative.** `/opsx:apply` is the entry point for implementing a change; if the
-skill's behavior ever conflicts with what's written here, **follow this document**.
-
-## Roles — the main thread never writes feature code
-
-- **Orchestrator** = the main thread (you). You read specs, select work, brief agents, run the gates,
-  tick boxes, and commit. **You do not implement feature code directly.**
-- **`worker`** agent — implements the tasks.
-- **`reviewer`** agent — audits the worker's diff.
-
-Both agents are defined for this repo. Delegate; don't shortcut by writing the implementation yourself.
-
-## 1. Select the change
-
-1. List active changes = directories in `openspec/changes/` **excluding `archive/`**.
-2. **Always ask the user which change to apply**, even when there is exactly one. If there are none,
-   say so and stop.
-3. Resume point = the **first unticked `- [ ]` task** in that change's `tasks.md`.
-
-## 2. Pre-flight (orchestrator, before any section)
-
-1. Read `proposal.md`, `design.md`, and the relevant `specs/<capability>/spec.md` for the section(s)
-   you're about to work.
-2. **Working tree must be clean** (`git status`). If it's dirty, stop and ask.
-3. **Change must validate**: `openspec validate <change-name> --strict`. If it doesn't, stop and ask.
-4. **Be on the change branch** `change/<change-name>`. Create it from `main` if missing:
-   `git switch -c change/<change-name>`.
-
-## 3. Implement — section by section
-
-The unit of work is a **`## N.` section**. Walk sections in order from the resume point. For each:
-
-1. **Brief the worker.** Hand it: the section's tasks (`N.1`…`N.k`), the relevant spec excerpts, the
-   design decisions/constraints that bind them, and the done-gates below. The worker should not need to
-   go hunting — give it what it needs to stay focused.
-2. **Worker implements the whole section.** If a section is large or complex (e.g. the VT input parser),
-   split it into sub-chunks across multiple `worker` calls — but it remains **one commit at section end**.
-3. **Audit.** Spawn `reviewer` on the section diff (correctness, binding-design-decision compliance,
-   OpenSpec scope, C# idiom, terminal-rendering safety).
-4. **Review loop.** Feed the reviewer's findings back to the `worker`; worker fixes; `reviewer`
-   re-audits. **Repeat until the reviewer signs off.**
-5. **Gates — all four must pass before ticking any box:**
-   - `dotnet build` clean (no errors; analyzers/warnings-as-errors clean)
-   - `dotnet test` green — new tests for the section **and** all existing tests
-   - `openspec validate <change-name> --strict`
-   - `dotnet format --verify-no-changes` clean
-   If a gate fails, it's back to step 4, not a commit.
-6. **Tick the boxes.** Mark every `- [x] N.M` in the section in `tasks.md`. Never rewrite `tasks.md`
-   wholesale — only flip `[ ]→[x]`; it holds all future sections.
-7. **Commit — one conventional commit per section:**
-   ```
-   feat(<change-name>): <section title> (section N)
-
-   - N.1 <task summary>
-   - N.2 <task summary>
-   ...
-
-   Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
-   ```
-8. **Report and pause.** Tell the user what landed in this section and ask before starting the next —
-   unless told to "apply all sections" / "apply without pausing".
-
-## 4. Stop and ask — do not push on
-
-Stop **immediately** and ask the user (do not improvise a fix) when:
-
-- a spec/design is **ambiguous**, or two specs **contradict** each other;
-- doing the task properly needs changes **outside this change's scope** (its proposal/specs);
-- a task is **blocked by an unresolved Open Question** in `design.md` (e.g. the deferred paint mechanism);
-- implementation or tests reveal the **spec itself is wrong** (not just the code);
-- a task **requires human-in-the-loop verification** that can't be settled by automated gates — e.g.
-  confirming real-terminal UI behavior (raw-mode entry/restore, the manual harness in 4.5, visual
-  correctness of a rendered frame, signal handling). Implement and self-test as far as possible, then
-  hand the user a precise, copy-pasteable way to verify (exact command, what to do, what they should
-  see) and **wait for their confirmation before ticking that task**.
-
-**On stopping mid-section:** leave the WIP **uncommitted**, do **not** tick the section, do **not**
-revert. Report the **exact task (`N.M`)** that stopped you and why. The WIP stays in the working tree
-for the user to inspect.
-
-## 5. Done
-
-When every task in the change is ticked and the final review is clean:
-
-1. Report status: sections completed, commits made, test summary.
-2. **Propose archiving** — offer to run `/opsx:archive` and **wait for the user's confirmation**.
-   Do not archive automatically.
+- **Terminal restore** must happen on every exit path — dispose, exception, and signal
+  (SIGINT/SIGTERM/SIGQUIT/SIGCONT). No path may leave the terminal in raw mode.
+- **VT-escape sanitization:** control bytes in `Segment` text must be neutralised so content can't
+  smuggle raw escape sequences into the output.
+- **Single-writer discipline:** no stdout writes or UI-state mutation off the render loop's thread.
+- **Bounded memory:** committed (frozen) line-objects can be dropped; don't retain scrollback history.
+- **P/Invoke:** `termios` struct layouts and console-mode flags differ per OS — get each one right.
+- **Frame integrity:** synchronized-output fences (`ESC[?2026h … l`) balanced; cursor parking and
+  visibility correct; no smearing of the fixed region.
+- **Human-in-the-loop:** real-terminal behaviour (raw-mode entry/restore, the manual harness, visual
+  frame correctness, signal handling) can't be settled by tests — give Emmz an exact command and what
+  she should see, and wait for her confirmation before ticking.

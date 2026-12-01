@@ -71,7 +71,7 @@ paraphrase them.
 - `make build` — `dotnet build`; must be clean (analyzers run as warnings-as-errors; nullable enabled).
 - `make test` — `dotnet test`; all green.
 - `make format` — `dotnet format --verify-no-changes`; a check, never a rewrite.
-- `make validate` — `openspec validate <change> --strict` for every active change; passes (and says so) when there is none.
+- `make validate` — `openspec validate <change> --strict` for every active change; passes (and says so) when there is none; fails on a change folder whose name isn't `[A-Za-z0-9._-]`.
 - `make gates` — all of the above.
 
 `make deps` is separate: it checks that every tool and login in `docs/dependencies.md` is present.

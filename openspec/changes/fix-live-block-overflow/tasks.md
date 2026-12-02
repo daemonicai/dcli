@@ -2,7 +2,7 @@
 
 ## 1. Housekeeping
 
-- [ ] 1.1 Commit the pre-existing deletion of `.claude/commands/opsx/*` and `.claude/skills/openspec-*` (8 files) as this section's commit; verify `git status --short` shows no remaining ` D .claude/` lines
+- [x] 1.1 Commit the pre-existing deletion of `.claude/commands/opsx/*` and `.claude/skills/openspec-*` (8 files) as this section's commit; verify `git status --short` shows no remaining ` D .claude/` lines
 
 ## 2. Overflow never commits an open live block
 

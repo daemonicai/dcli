@@ -12,9 +12,10 @@ namespace Dcli.Internal.Scrollback;
 /// thread (via <see cref="RenderLoop.ILoopCommand"/> apply). No synchronization is required.
 /// </para>
 /// <para>
-/// While live the block renders its current accumulated text. After <see cref="Commit"/> the
-/// object is removed from the live list; its final rendered rows were already flushed into the
-/// commit queue and the object itself may be dropped.
+/// While live the block renders its current accumulated text. While it is open (not committed)
+/// it is never committed by overflow: a block taller than the live window is clipped to its
+/// newest rows instead. After <see cref="Commit"/> the object drains from the live list like any
+/// other content, emitting its full final rows once, and may then be dropped.
 /// </para>
 /// <para>
 /// A committed block that has not been replaced still renders its accumulated text; a block

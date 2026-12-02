@@ -17,6 +17,18 @@ namespace Dcli;
 /// <em>mutated</em> on the loop thread via commands. The handle merely carries the reference
 /// into command constructors. This is the one permitted exception to the "no off-thread model
 /// access" rule: the object is constructed off-thread but written exclusively on the loop thread.
+/// <para>
+/// While open, the block stays live however tall it grows: if it is taller than the live window,
+/// the window shows its newest rows, and later updates keep landing. Its full content reaches
+/// native scrollback when it commits.
+/// </para>
+/// <para>
+/// Always call <see cref="Commit"/>, including on error and cancellation paths: an open block
+/// holds back output appended after it. As a safety net, the block is committed as it stands
+/// when the next <see cref="ScrollbackSurface.BeginLive"/> is called, or when content appended
+/// after it fills the live window on its own. After either, the handle is inert, exactly as
+/// after <see cref="Commit"/>.
+/// </para>
 /// </remarks>
 public interface ILiveBlock
 {
@@ -261,8 +273,7 @@ public sealed class ScrollbackSurface : IScrollback
 
         void ILoopCommand.Apply(RenderModel model)
         {
-            model.Scrollback.Append(_block, model);
-            model.MarkDirty();
+            model.Scrollback.InsertLiveBlock(_block, model);
         }
     }
 

@@ -6,12 +6,12 @@
 
 ## 2. Overflow never commits an open live block
 
-- [ ] 2.1 In `ScrollbackModel.PrePaint`, stop the overflow loop at the first `LiveBlock` that is not committed, and set `LiveWindowRows` to the last `maxHeight` rows of what remains; verify with new `ScrollbackModelTests` that an open block taller than the window is still in the live list and the window shows its newest rows
-- [ ] 2.2 Add `ScrollbackModelTests` for: objects before an open block still commit on overflow; objects appended after an open block stay behind it; zero-height window keeps the block and shows no rows; verify each asserts `NewlyCommittedRows` and `LiveWindowRows` content
-- [ ] 2.3 Add `ScrollbackModelTests` for updates after overflow: `AppendText` text appears at the bottom of the window, `SetContent` shows the replacement's newest rows, and `Commit` emits every row of the final content exactly once in order; verify by comparing emitted rows to the block's full render
-- [ ] 2.4 Add the pressure valve in `PrePaint`: when rows behind the first open block are ≥ 1 and ≥ `maxHeight`, commit that block and continue; verify with `ScrollbackModelTests` that an abandoned block plus a screenful of later lines emits the block then the overflow in order, that its handle is inert afterwards, and that fewer trailing rows leave it open
-- [ ] 2.5 Make inserting a new live block commit every earlier open live block first (loop-thread command path); verify with a test that the earlier block's content reaches `NewlyCommittedRows` before the new block's and its later `AppendText` is a no-op
-- [ ] 2.6 Update the XML docs on `ILiveBlock` (`src/Dcli/ScrollbackSurface.cs`) and the `ScrollbackModel` / `LiveBlock` remarks to describe the bottom-anchored overflow; verify `make build` is clean
+- [x] 2.1 In `ScrollbackModel.PrePaint`, stop the overflow loop at the first `LiveBlock` that is not committed, and set `LiveWindowRows` to the last `maxHeight` rows of what remains; verify with new `ScrollbackModelTests` that an open block taller than the window is still in the live list and the window shows its newest rows
+- [x] 2.2 Add `ScrollbackModelTests` for: objects before an open block still commit on overflow; objects appended after an open block stay behind it; zero-height window keeps the block and shows no rows; verify each asserts `NewlyCommittedRows` and `LiveWindowRows` content
+- [x] 2.3 Add `ScrollbackModelTests` for updates after overflow: `AppendText` text appears at the bottom of the window, `SetContent` shows the replacement's newest rows, and `Commit` emits every row of the final content exactly once in order; verify by comparing emitted rows to the block's full render
+- [x] 2.4 Add the pressure valve in `PrePaint`: when rows behind the first open block are ≥ 1 and ≥ `maxHeight`, commit that block and continue; verify with `ScrollbackModelTests` that an abandoned block plus a screenful of later lines emits the block then the overflow in order, that its handle is inert afterwards, and that fewer trailing rows leave it open
+- [x] 2.5 Make inserting a new live block commit every earlier open live block first (loop-thread command path); verify with a test that the earlier block's content reaches `NewlyCommittedRows` before the new block's and its later `AppendText` is a no-op
+- [x] 2.6 Update the XML docs on `ILiveBlock` (`src/Dcli/ScrollbackSurface.cs`) and the `ScrollbackModel` / `LiveBlock` remarks to describe the bottom-anchored overflow; verify `make build` is clean
 
 ## 3. AppendText newlines break lines
 

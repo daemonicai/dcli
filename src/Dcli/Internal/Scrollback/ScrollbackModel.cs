@@ -19,6 +19,14 @@ namespace Dcli.Internal.Scrollback;
 /// then removed from <see cref="_liveObjects"/> and may be garbage collected.
 /// </para>
 /// <para>
+/// <strong>Open live blocks:</strong> overflow never commits a <see cref="LiveBlock"/> that is
+/// still open, nor anything behind it. If what remains is taller than <c>maxHeight</c>, the
+/// window shows its newest (bottom) rows. Two valves stop an abandoned open block holding back
+/// output forever: the pressure valve in <see cref="PrePaint"/> commits it once the rows behind
+/// it fill the window on their own, and <see cref="InsertLiveBlock"/> commits it when the next
+/// live block begins.
+/// </para>
+/// <para>
 /// <strong>Per-frame lifecycle for <see cref="RenderModel.NewlyCommittedRows"/>:</strong>
 /// <list type="number">
 ///   <item>Commands append objects and mark the model dirty.</item>
@@ -53,13 +61,36 @@ internal sealed class ScrollbackModel
 
     /// <summary>
     /// Begins a new live block, appends it to the live tail, and returns it for mutation.
+    /// Any earlier live block that is still open is committed first (see <see cref="InsertLiveBlock"/>).
     /// </summary>
     internal LiveBlock BeginLive(RenderModel model)
     {
         LiveBlock block = new();
+        InsertLiveBlock(block, model);
+        return block;
+    }
+
+    /// <summary>
+    /// Appends a pre-created live block to the live tail, first committing every earlier live
+    /// block that is still open, as if its consumer had called <see cref="LiveBlock.Commit"/>.
+    /// </summary>
+    /// <remarks>
+    /// An open live block is never committed by overflow, so a block its consumer abandoned (a
+    /// stream error, a cancelled reply) would otherwise hold back all later output. Starting the
+    /// next block is the natural point to let it go.
+    /// </remarks>
+    internal void InsertLiveBlock(LiveBlock block, RenderModel model)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+
+        foreach (ILineObject obj in _liveObjects)
+        {
+            if (obj is LiveBlock { IsCommitted: false } open)
+                open.Commit();
+        }
+
         _liveObjects.Add(block);
         model.MarkDirty();
-        return block;
     }
 
     /// <summary>
@@ -210,12 +241,26 @@ internal sealed class ScrollbackModel
             commitCount++;
         }
 
-        // Then drain additional objects until we fit within maxHeight.
-        // maxHeight == 0 means a zero-height live window — all live rows commit.
+        // Then drain additional objects until we fit within maxHeight, stopping at the first
+        // open LiveBlock: its consumer can still mutate it, so committing it would detach the
+        // handle and lose every later update. Pressure valve: if the rows behind that open
+        // block fill the window on their own (the block is entirely off-screen), the block is
+        // treated as abandoned and committed as it stands.
         while (totalRows > maxHeight && commitCount < rendered.Count)
         {
-            _pendingCommittedRows.AddRange(rendered[commitCount].Rows);
-            totalRows -= rendered[commitCount].Rows.Count;
+            (ILineObject obj, IReadOnlyList<Line> rows) = rendered[commitCount];
+
+            if (obj is LiveBlock { IsCommitted: false } open)
+            {
+                int rowsBehind = totalRows - rows.Count;
+                if (rowsBehind == 0 || rowsBehind < maxHeight)
+                    break;
+
+                open.Commit();
+            }
+
+            _pendingCommittedRows.AddRange(rows);
+            totalRows -= rows.Count;
             commitCount++;
         }
 
@@ -228,10 +273,16 @@ internal sealed class ScrollbackModel
             ? _pendingCommittedRows
             : (IReadOnlyList<Line>)[];
 
-        // Build live window from remaining rendered rows (already computed above).
+        // Build live window from remaining rendered rows (already computed above). If an open
+        // LiveBlock stopped the overflow loop, what remains can still exceed maxHeight: show the
+        // newest rows. The clipped rows are not lost — they are re-rendered from their objects
+        // every frame and emitted in full when those objects commit.
         List<Line> liveRows = [];
         for (int i = commitCount; i < rendered.Count; i++)
             liveRows.AddRange(rendered[i].Rows);
+
+        if (liveRows.Count > maxHeight)
+            liveRows.RemoveRange(0, liveRows.Count - maxHeight);
 
         model.LiveWindowRows = liveRows;
     }

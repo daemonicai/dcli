@@ -8,8 +8,10 @@ name: Release
 #   2. Run manually (Actions → Release → Run workflow), optionally overriding the version
 #      and/or ticking "dry run" to pack without publishing.
 #
-# Requires a NUGET_API_KEY secret. This repo uses the organization-level secret
-# configured in the daemonicai org settings (ensure this repo is in its access list).
+# Publishes with nuget.org Trusted Publishing: no API key is stored. The job requests a GitHub
+# OIDC token, and NuGet/login swaps it for a one-hour key. The policy lives on nuget.org
+# (owner: the `daemonic` organization, created by `emmzrendle`) and must name repository
+# owner `daemonicai`, repository `dcli` and workflow file `release.yml`.
 
 on:
   push:
@@ -28,6 +30,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # Trusted Publishing: lets the job request a GitHub OIDC token for nuget.org
 
 concurrency:
   group: release-${{ github.ref }}
@@ -89,15 +92,19 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
+      # Requested just before the push: the temporary key lasts one hour.
+      - name: NuGet login (OIDC → temporary API key)
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: emmzrendle
+
       - name: Push to NuGet
         if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "::error::NUGET_API_KEY secret is not set."
-            exit 1
-          fi
           # Pushes the .nupkg files; matching .snupkg symbol packages are uploaded automatically.
           dotnet nuget push "artifacts/*.nupkg" \
             --api-key "$NUGET_API_KEY" \

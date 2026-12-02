@@ -55,12 +55,76 @@ public sealed class LiveBlockNewlineTests
     }
 
     [Fact]
-    public void TrailingNewlineEndsWithAnEmptyRow()
+    public void TrailingNewlineAddsNoBlankRow()
     {
         LiveBlock block = new();
         block.AppendText("first\n");
 
+        Assert.Equal(["first"], Rendered(block));
+
+        block.AppendText("second\r\n");
+        Assert.Equal(["first", "second"], Rendered(block));
+    }
+
+    [Fact]
+    public void DoubleTrailingNewlineKeepsOneBlankRow()
+    {
+        LiveBlock block = new();
+        block.AppendText("first\n\n");
+
         Assert.Equal(["first", ""], Rendered(block));
+    }
+
+    [Fact]
+    public void EveryTrailingCarriageReturnIsTrimmed()
+    {
+        LiveBlock block = new();
+        block.AppendText("done\r\r\nnext");
+
+        Assert.Equal(["done", "next"], Rendered(block));
+    }
+
+    // ─── 6.1: render cache ───────────────────────────────────────────────────
+
+    [Fact]
+    public void IncrementalRenderMatchesFreshRender()
+    {
+        string[] chunks = ["alpha be", "ta\ngam", "ma delta\r", "\n", "\nepsilon ", "zeta eta theta\nio", "ta"];
+        LiveBlock incremental = new();
+        LiveBlock fresh = new();
+
+        foreach (string chunk in chunks)
+        {
+            incremental.AppendText(chunk);
+            _ = incremental.Render(6);
+        }
+
+        fresh.AppendText(string.Concat(chunks));
+
+        Assert.Equal(Rendered(fresh, width: 6), Rendered(incremental, width: 6));
+    }
+
+    [Fact]
+    public void WidthChangeRewrapsCachedLines()
+    {
+        LiveBlock block = new();
+        block.AppendText("0123456789\nab");
+        _ = block.Render(5);
+
+        Assert.Equal(["0123", "4567", "89", "ab"], Rendered(block, width: 4));
+        Assert.Equal(["01234", "56789", "ab"], Rendered(block, width: 5));
+    }
+
+    [Fact]
+    public void SetContentAfterCachedRenderShowsReplacement()
+    {
+        LiveBlock block = new();
+        block.AppendText("cached\nlines\n");
+        _ = block.Render(80);
+
+        block.SetContent([new Line([new Segment("replacement")])]);
+
+        Assert.Equal(["replacement"], Rendered(block));
     }
 
     [Fact]

@@ -20,7 +20,8 @@ namespace Dcli.Internal.Scrollback;
 /// <strong>Oversized expansion:</strong> if the expanded height would exceed the live-window
 /// cap the expansion is handled by <see cref="ScrollbackModel.ExpandCollapsible"/> instead
 /// of being performed inline. The collapsible stays a collapsed marker in the live list and
-/// the hidden lines are emitted into the committed flow exactly once.
+/// the hidden lines are emitted into the committed flow exactly once — deferred while an open
+/// live block is ahead of it, so they never land above that block (<see cref="Reprint"/>).
 /// </para>
 /// <para>
 /// <strong>Freeze-collapsed-at-horizon:</strong> a collapsible that commits while still
@@ -41,6 +42,19 @@ internal sealed class Collapsible : ILineObject
 
     /// <summary>Whether <see cref="Expand"/> has been called (successfully).</summary>
     internal bool IsExpanded { get; private set; }
+
+    /// <summary>
+    /// Progress of an oversized expansion's reprint. Anything other than
+    /// <see cref="ReprintState.None"/> means expansion was requested, so further expand and
+    /// append calls are no-ops.
+    /// </summary>
+    internal ReprintState Reprint { get; private set; }
+
+    /// <summary>Records that an oversized expansion is waiting for an open live block ahead.</summary>
+    internal void DeferReprint() => Reprint = ReprintState.Pending;
+
+    /// <summary>Records that the hidden lines have been emitted into the committed flow.</summary>
+    internal void MarkReprinted() => Reprint = ReprintState.Done;
 
     /// <summary>
     /// Initialises a new <see cref="Collapsible"/> in the collapsed state.
@@ -113,4 +127,17 @@ internal sealed class Collapsible : ILineObject
             result.AddRange(LineWrapper.Wrap(line, width));
         return result;
     }
+}
+
+/// <summary>Progress of a <see cref="Collapsible"/>'s oversized-expansion reprint.</summary>
+internal enum ReprintState
+{
+    /// <summary>No oversized expansion has been requested.</summary>
+    None,
+
+    /// <summary>Requested, but held back until no open live block is ahead of the collapsible.</summary>
+    Pending,
+
+    /// <summary>The hidden lines have been emitted into the committed flow.</summary>
+    Done,
 }

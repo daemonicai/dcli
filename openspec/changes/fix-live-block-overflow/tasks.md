@@ -31,6 +31,16 @@ Emmz's call (2026-12-02): drop both safety valves. dmon-core-next streams parent
 - [x] 5.1 Remove the pressure valve from `PrePaint` and the commit-earlier-blocks loop (`InsertLiveBlock`), restoring plain insertion on both `BeginLive` paths; replace the valve tests in `LiveBlockOverflowTests.cs` with tests that an uncommitted block with a screenful behind it stays open, later output stays behind it with nothing committed, and after `Commit` everything flushes once in order; and that two open blocks both keep accepting updates
 - [x] 5.2 Remove the two valve requirements from the spec delta and the "unless the pressure valve applies" clause; update proposal.md, design.md and the `ILiveBlock`/`ScrollbackModel` XML docs to match; verify `openspec validate fix-live-block-overflow --strict` and `make gates` → `GATES_EXIT:0`
 
+
+## 6. Review fixes: code-review findings
+
+From the `code-review` run on 2026-12-02; Emmz chose all fixes below and to defer the collapsible reprint.
+
+- [x] 6.1 Cache in `LiveBlock` the wrapped rows of finished lines (everything up to the last `\n`) per width, re-wrapping only the growing last line; clear on width change and `SetContent`; verify with tests that rendering after many appends equals a fresh render, across a width change and after `SetContent`
+- [x] 6.2 In `LiveBlock.Render`, drop one final empty line (trailing `\n`) and trim every trailing `\r` from each line; update `LiveBlockNewlineTests` (trailing `\n` → no blank row; `"done\r\r\nnext"` → `done`, `next`) and verify the headless #14 test still passes
+- [x] 6.3 Defer an oversized collapsible reprint when an open `LiveBlock` is ahead of it: mark the collapsible, emit its summary plus hidden rows when `PrePaint` drains it, and make later `Expand`/`AppendLine` no-ops; verify with tests that scrollback order is open block, then collapsible content, and that a second `Expand` doesn't reprint
+- [x] 6.4 Fix the stale `LiveBlockOverflowTests` class summary and document in `InMemoryOutputSink.CommittedRows` that it grows for the life of the harness; verify `make gates` → `GATES_EXIT:0`
+
 ## Workflow follow-up
 
 - Open a PR that closes #14.

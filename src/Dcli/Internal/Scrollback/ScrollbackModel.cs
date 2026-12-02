@@ -114,8 +114,8 @@ internal sealed class ScrollbackModel
         if (!_liveObjects.Contains(collapsible))
             return;
 
-        // Already expanded → no-op.
-        if (collapsible.IsExpanded)
+        // Already expanded, or an oversized expansion was requested → no-op.
+        if (collapsible.IsExpanded || collapsible.Reprint != ReprintState.None)
             return;
 
         collapsible.AppendHidden(line);
@@ -136,6 +136,8 @@ internal sealed class ScrollbackModel
     /// live-window cap (<c>Rows − fixedRegionHeight</c>), the hidden lines are emitted directly
     /// into <see cref="_pendingCommittedRows"/> (flowing into native scrollback on the next
     /// paint) and the block is left collapsed as a summary marker in the live list.
+    /// If an open <see cref="LiveBlock"/> is ahead of the collapsible, the reprint is deferred
+    /// until it is not, so the hidden lines never reach scrollback above that block.
     /// If the expanded height fits, the block is marked expanded and stays live/re-renderable.
     /// </para>
     /// </remarks>
@@ -143,12 +145,14 @@ internal sealed class ScrollbackModel
     {
         ArgumentNullException.ThrowIfNull(collapsible);
 
+        int index = _liveObjects.IndexOf(collapsible);
+
         // Freeze-collapsed-at-horizon: already committed → not in live list → no-op.
-        if (!_liveObjects.Contains(collapsible))
+        if (index < 0)
             return;
 
-        // Already expanded → idempotent no-op.
-        if (collapsible.IsExpanded)
+        // Already expanded, or an oversized expansion already requested → idempotent no-op.
+        if (collapsible.IsExpanded || collapsible.Reprint != ReprintState.None)
             return;
 
         int width = model.Columns;
@@ -167,11 +171,33 @@ internal sealed class ScrollbackModel
         else
         {
             // Oversized path: reprint hidden lines into committed flow; block stays a collapsed
-            // summary marker (do NOT call collapsible.Expand()).
-            _pendingCommittedRows ??= [];
-            _pendingCommittedRows.AddRange(collapsible.GetHiddenRows(width));
+            // summary marker (do NOT call collapsible.Expand()). Held back while an open
+            // LiveBlock is ahead; PrePaint emits it once that block has gone.
+            if (HasOpenLiveBlockBefore(index))
+                collapsible.DeferReprint();
+            else
+                EmitReprint(collapsible, width);
+
             model.MarkDirty();
         }
+    }
+
+    private bool HasOpenLiveBlockBefore(int index)
+    {
+        for (int i = 0; i < index; i++)
+        {
+            if (_liveObjects[i] is LiveBlock { IsCommitted: false })
+                return true;
+        }
+
+        return false;
+    }
+
+    private void EmitReprint(Collapsible collapsible, int width)
+    {
+        _pendingCommittedRows ??= [];
+        _pendingCommittedRows.AddRange(collapsible.GetHiddenRows(width));
+        collapsible.MarkReprinted();
     }
 
     /// <summary>
@@ -230,11 +256,26 @@ internal sealed class ScrollbackModel
             _pendingCommittedRows.AddRange(rows);
             totalRows -= rows.Count;
             commitCount++;
+
+            // A deferred reprint whose collapsible is committing now: nothing open is ahead of
+            // it any more, so its hidden lines follow its summary.
+            if (obj is Collapsible { Reprint: ReprintState.Pending } committing)
+                EmitReprint(committing, width);
         }
 
         // Remove the committed objects from the live list (drop from memory).
         if (commitCount > 0)
             _liveObjects.RemoveRange(0, commitCount);
+
+        // Release deferred reprints that no longer have an open LiveBlock ahead of them.
+        bool openAhead = false;
+        foreach (ILineObject obj in _liveObjects)
+        {
+            if (obj is LiveBlock { IsCommitted: false })
+                openAhead = true;
+            else if (!openAhead && obj is Collapsible { Reprint: ReprintState.Pending } waiting)
+                EmitReprint(waiting, width);
+        }
 
         // ── Step 4: populate paint-state ──────────────────────────────────────
         model.NewlyCommittedRows = _pendingCommittedRows.Count > 0

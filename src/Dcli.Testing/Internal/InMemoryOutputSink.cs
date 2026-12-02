@@ -24,6 +24,10 @@ internal sealed class InMemoryOutputSink : IOutputSink
     /// native scrollback would hold. <see cref="RenderModel.NewlyCommittedRows"/> is cleared after
     /// each paint, so this is the only place multi-frame commits can be asserted.
     /// </summary>
+    /// <remarks>
+    /// Grows for the life of the harness and is never trimmed, and each read copies the whole
+    /// list. Fine for tests; avoid reading it in a loop over a long-running headless session.
+    /// </remarks>
     internal IReadOnlyList<Line> CommittedRows
     {
         get

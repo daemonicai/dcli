@@ -17,6 +17,21 @@ The library SHALL maintain a live, re-renderable window no taller than `terminal
 - **WHEN** the live window overflows and a live block that has not been committed is in the live list
 - **THEN** only line-objects in front of that live block are committed, and the live block and everything after it stay live
 
+### Requirement: Oversized expansion reprints into flow
+WHEN expanding a collapsible would make it taller than the live window, the library SHALL reprint the expanded content as normal flowing output rather than keeping it re-renderable.
+
+#### Scenario: Expansion larger than the live window
+- **WHEN** an expanded collapsible would exceed the live window height
+- **THEN** its content is emitted as flowing output and scrolls into native scrollback
+
+#### Scenario: Reprint waits behind an open live block
+- **WHEN** an oversized expansion is requested for a collapsible that has an open live block ahead of it
+- **THEN** its hidden lines reach native scrollback only once no open live block is ahead of it, after that block's content, and further `Expand` or `AppendLine` calls on it have no effect
+
+#### Scenario: Oversized expansion reprints once
+- **WHEN** `Expand` is called again on a collapsible whose oversized expansion was already requested
+- **THEN** the hidden lines are not emitted a second time
+
 ## ADDED Requirements
 
 ### Requirement: Oversized live block shows its newest rows
@@ -81,3 +96,7 @@ The library SHALL NOT commit a live block on its own initiative. Several live bl
 #### Scenario: CRLF is one break
 - **WHEN** `"first\r\nsecond"` is appended
 - **THEN** it renders as two rows with no blank row between them
+
+#### Scenario: Trailing newline adds no blank row
+- **WHEN** text ending in `\n` is appended to a live block and the block is committed
+- **THEN** no empty row is rendered or committed for the final break

@@ -76,6 +76,24 @@ new line, which matches how the text reads.
 *Alternative considered:* split in `AppendText` into a list of lines. Rejected: it needs carry-over logic
 for `\r` at a chunk end and gains nothing.
 
+### Review fixes (§6)
+
+- **Render cache.** An open block is no longer bounded by overflow, so re-wrapping all its text every
+  frame became quadratic over a long stream. `LiveBlock` now caches the wrapped rows of finished lines
+  (up to the last `\n`) for one width and re-wraps only the growing last line. The cache is cleared on a
+  width change and on `SetContent`. `PrePaint` still copies row references every frame, but no longer
+  re-wraps text.
+- **Trailing breaks.** A final `\n` ends the last line rather than adding an empty row, so a block
+  streamed as `\n`-terminated lines commits no trailing blank. Every trailing `\r` on a line is trimmed.
+- **Deferred collapsible reprint.** An oversized expansion used to write its hidden lines straight into
+  the commit queue. Behind an open block, that put them in scrollback above content that came before
+  them. Now, while an open `LiveBlock` is ahead, the reprint is marked pending
+  (`Collapsible.Reprint = Pending`). `PrePaint` emits it once no open block is ahead, after that block's
+  rows, or right after the collapsible's own summary if overflow commits it first. Requesting the
+  reprint (pending or done) makes further `Expand`/`AppendLine` no-ops. This also fixes a second
+  `Expand` reprinting the hidden lines again, a duplicate that already existed. Non-open content ahead
+  of an expansion still behaves as before.
+
 ## Risks / Trade-offs
 
 - [The top of a long streaming reply can't be scrolled to until it commits] → accepted trade-off of the

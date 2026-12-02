@@ -28,6 +28,14 @@ internal sealed class LiveBlock : ILineObject
     private readonly StringBuilder _text = new();
     private IReadOnlyList<Line>? _replacedLines;
 
+    // Render cache for appended text. Lines ended by a '\n' never change, so their wrapped rows
+    // are kept for the width they were wrapped at; each frame only re-wraps the growing last
+    // line. Without this, a long open block re-wrapped its whole text every frame.
+    private readonly List<Line> _finishedRows = [];
+    private int _finishedLength;
+    private int _finishedLineCount;
+    private int _cachedWidth = -1;
+
     /// <summary>Whether <see cref="Commit"/> has been called.</summary>
     internal bool IsCommitted { get; private set; }
 
@@ -60,6 +68,7 @@ internal sealed class LiveBlock : ILineObject
 
         ArgumentNullException.ThrowIfNull(lines);
         _replacedLines = lines;
+        ResetCache(-1);
     }
 
     /// <summary>
@@ -82,19 +91,47 @@ internal sealed class LiveBlock : ILineObject
             return result;
         }
 
-        // Split at render time, not append time, so a "\r\n" or "\n" that arrives across two
-        // appends breaks exactly as it would in one. Each piece becomes its own logical line;
-        // any other control characters are still neutralised by the Segment constructor.
-        List<Line> rows = [];
-        foreach (string piece in _text.ToString().Split('\n'))
+        // Lines are split at render time, not append time, so a "\r\n" or "\n" that arrives
+        // across two appends breaks exactly as it would in one. Any other control characters are
+        // still neutralised by the Segment constructor.
+        if (width != _cachedWidth)
+            ResetCache(width);
+
+        // Move newly finished lines (those now ended by a '\n') into the cache.
+        string pending = _text.ToString(_finishedLength, _text.Length - _finishedLength);
+        int start = 0;
+        int newline;
+        while ((newline = pending.IndexOf('\n', start)) >= 0)
         {
-            string text = piece.EndsWith('\r') ? piece[..^1] : piece;
-            Line line = text.Length == 0
-                ? new Line(Array.Empty<Segment>())
-                : new Line([new Segment(text)]);
-            rows.AddRange(LineWrapper.Wrap(line, width));
+            _finishedRows.AddRange(WrapPiece(pending[start..newline], width));
+            _finishedLineCount++;
+            start = newline + 1;
         }
 
-        return rows;
+        _finishedLength += start;
+        string tail = pending[start..];
+
+        // A trailing '\n' ends the last line; it does not start an empty one.
+        if (tail.TrimEnd('\r').Length == 0 && _finishedLineCount > 0)
+            return [.. _finishedRows];
+
+        return [.. _finishedRows, .. WrapPiece(tail, width)];
+    }
+
+    private void ResetCache(int width)
+    {
+        _finishedRows.Clear();
+        _finishedLength = 0;
+        _finishedLineCount = 0;
+        _cachedWidth = width;
+    }
+
+    private static IReadOnlyList<Line> WrapPiece(string piece, int width)
+    {
+        string text = piece.TrimEnd('\r');
+        Line line = text.Length == 0
+            ? new Line(Array.Empty<Segment>())
+            : new Line([new Segment(text)]);
+        return LineWrapper.Wrap(line, width);
     }
 }

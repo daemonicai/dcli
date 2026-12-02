@@ -7,7 +7,8 @@ namespace Dcli.Tests;
 /// <summary>
 /// Behavioural tests for fix-live-block-overflow (GitHub issue #14): an open
 /// <see cref="LiveBlock"/> is never committed by overflow, the live window shows its newest rows,
-/// later updates land, and the two safety valves release an abandoned block.
+/// later updates land, only the consumer commits an open block, and an oversized collapsible
+/// reprint never lands in scrollback above an open block.
 /// </summary>
 /// <remarks>
 /// Widths are chosen so plain text wraps into predictable fixed-width rows: at 5 columns,
@@ -268,5 +269,105 @@ public sealed class LiveBlockOverflowTests
         Frame();
 
         Assert.Equal(["p1 p2", "c1", "c2", "c3", "c4"], emitted);
+    }
+
+    // ─── 6.3: oversized collapsible reprint behind an open block ─────────────
+
+    [Fact]
+    public void OversizedReprintBehindOpenBlockWaitsForItAndKeepsOrder()
+    {
+        RenderModel model = MakeModel(cols: 80, rows: 3);
+        ScrollbackModel sm = new();
+        List<string> emitted = [];
+
+        void Frame()
+        {
+            sm.PrePaint(model);
+            emitted.AddRange(Texts(model.NewlyCommittedRows));
+            sm.ClearCommitted(model);
+        }
+
+        LiveBlock reply = sm.BeginLive(model);
+        reply.AppendText("reply");
+        Collapsible tool = sm.BeginCollapsible(
+            PlainLine("tool"), [PlainLine("h1"), PlainLine("h2"), PlainLine("h3")], model);
+        Frame();
+
+        sm.ExpandCollapsible(tool, model);
+        Frame();
+        Assert.Empty(emitted);
+        Assert.Equal(ReprintState.Pending, tool.Reprint);
+
+        reply.AppendText(" more");
+        sm.CommitLiveBlock(reply, model);
+        Frame();
+
+        Assert.Equal(["reply more", "h1", "h2", "h3"], emitted);
+        Assert.Equal(ReprintState.Done, tool.Reprint);
+        Assert.Equal(["tool"], Texts(model.LiveWindowRows));
+    }
+
+    [Fact]
+    public void DeferredReprintIgnoresFurtherExpandAndAppend()
+    {
+        RenderModel model = MakeModel(cols: 80, rows: 3);
+        ScrollbackModel sm = new();
+        List<string> emitted = [];
+
+        LiveBlock reply = sm.BeginLive(model);
+        reply.AppendText("reply");
+        Collapsible tool = sm.BeginCollapsible(
+            PlainLine("tool"), [PlainLine("h1"), PlainLine("h2"), PlainLine("h3")], model);
+
+        sm.ExpandCollapsible(tool, model);
+        sm.ExpandCollapsible(tool, model);
+        sm.AppendToCollapsible(tool, PlainLine("late"), model);
+        sm.CommitLiveBlock(reply, model);
+        sm.PrePaint(model);
+        emitted.AddRange(Texts(model.NewlyCommittedRows));
+
+        Assert.Equal(["reply", "h1", "h2", "h3"], emitted);
+    }
+
+    [Fact]
+    public void SecondExpandAfterOversizedReprintDoesNotReprint()
+    {
+        RenderModel model = MakeModel(cols: 80, rows: 3);
+        ScrollbackModel sm = new();
+
+        Collapsible tool = sm.BeginCollapsible(
+            PlainLine("tool"), [PlainLine("h1"), PlainLine("h2"), PlainLine("h3")], model);
+        sm.ExpandCollapsible(tool, model);
+        sm.PrePaint(model);
+        Assert.Equal(["h1", "h2", "h3"], Texts(model.NewlyCommittedRows));
+        sm.ClearCommitted(model);
+
+        sm.ExpandCollapsible(tool, model);
+        sm.PrePaint(model);
+
+        Assert.Empty(model.NewlyCommittedRows);
+    }
+
+    [Fact]
+    public void DeferredCollapsibleCommittedByOverflowStillReprintsAfterItsSummary()
+    {
+        RenderModel model = MakeModel(cols: 80, rows: 2);
+        ScrollbackModel sm = new();
+        List<string> emitted = [];
+
+        LiveBlock reply = sm.BeginLive(model);
+        reply.AppendText("reply");
+        Collapsible tool = sm.BeginCollapsible(
+            PlainLine("tool"), [PlainLine("h1"), PlainLine("h2"), PlainLine("h3")], model);
+        sm.ExpandCollapsible(tool, model);
+        sm.Append(new TextBlock(PlainLine("A")), model);
+        sm.Append(new TextBlock(PlainLine("B")), model);
+
+        sm.CommitLiveBlock(reply, model);
+        sm.PrePaint(model);
+        emitted.AddRange(Texts(model.NewlyCommittedRows));
+
+        Assert.Equal(["reply", "tool", "h1", "h2", "h3"], emitted);
+        Assert.Equal(["A", "B"], Texts(model.LiveWindowRows));
     }
 }

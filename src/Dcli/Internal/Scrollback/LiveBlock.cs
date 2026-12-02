@@ -82,11 +82,19 @@ internal sealed class LiveBlock : ILineObject
             return result;
         }
 
-        // Render the accumulated text as a single logical line of one plain segment.
-        string txt = _text.ToString();
-        Line line = txt.Length == 0
-            ? new Line(Array.Empty<Segment>())
-            : new Line([new Segment(txt)]);
-        return LineWrapper.Wrap(line, width);
+        // Split at render time, not append time, so a "\r\n" or "\n" that arrives across two
+        // appends breaks exactly as it would in one. Each piece becomes its own logical line;
+        // any other control characters are still neutralised by the Segment constructor.
+        List<Line> rows = [];
+        foreach (string piece in _text.ToString().Split('\n'))
+        {
+            string text = piece.EndsWith('\r') ? piece[..^1] : piece;
+            Line line = text.Length == 0
+                ? new Line(Array.Empty<Segment>())
+                : new Line([new Segment(text)]);
+            rows.AddRange(LineWrapper.Wrap(line, width));
+        }
+
+        return rows;
     }
 }

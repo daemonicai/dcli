@@ -34,6 +34,8 @@ public interface ILiveBlock
 {
     /// <summary>
     /// Appends <paramref name="text"/> to the block's accumulation buffer.
+    /// <c>\n</c> and <c>\r\n</c> are line breaks, also when a break is split across appends; other
+    /// control characters are sanitized as for any <see cref="Segment"/> text.
     /// No-op after <see cref="Commit"/>. No-op if <see cref="SetContent"/> was already called.
     /// </summary>
     void AppendText(string text);

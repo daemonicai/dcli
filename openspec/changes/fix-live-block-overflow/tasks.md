@@ -15,8 +15,8 @@
 
 ## 3. AppendText newlines break lines
 
-- [ ] 3.1 Change `LiveBlock.Render` to split accumulated text on `\n`, trim a trailing `\r` from each piece, and wrap each piece as its own `Line`; verify with `ScrollbackModelTests` (or a `LiveBlock` test) for `"first\nsecond"`, a break split across three appends, `\r\n`, and a trailing `\n`
-- [ ] 3.2 Verify other control characters in appended text are still sanitized, with a test appending text containing an ESC sequence and a tab alongside a newline
+- [x] 3.1 Change `LiveBlock.Render` to split accumulated text on `\n`, trim a trailing `\r` from each piece, and wrap each piece as its own `Line`; verify with `ScrollbackModelTests` (or a `LiveBlock` test) for `"first\nsecond"`, a break split across three appends, `\r\n`, and a trailing `\n`
+- [x] 3.2 Verify other control characters in appended text are still sanitized, with a test appending text containing an ESC sequence and a tab alongside a newline
 
 ## 4. Headless regression, docs and changelog
 

@@ -17,11 +17,24 @@ namespace Dcli;
 /// <em>mutated</em> on the loop thread via commands. The handle merely carries the reference
 /// into command constructors. This is the one permitted exception to the "no off-thread model
 /// access" rule: the object is constructed off-thread but written exclusively on the loop thread.
+/// <para>
+/// While open, the block stays live however tall it grows: if it is taller than the live window,
+/// the window shows its newest rows, and later updates keep landing. Its full content reaches
+/// native scrollback when it commits.
+/// </para>
+/// <para>
+/// Several blocks may be open and streaming at once; dcli never commits one on its own. So
+/// always call <see cref="Commit"/>, including on error and cancellation paths: an open block
+/// holds back everything appended after it from native scrollback (only the newest screenful is
+/// shown) until it commits, and then all of it flows into scrollback in order.
+/// </para>
 /// </remarks>
 public interface ILiveBlock
 {
     /// <summary>
     /// Appends <paramref name="text"/> to the block's accumulation buffer.
+    /// <c>\n</c> and <c>\r\n</c> are line breaks, also when a break is split across appends; other
+    /// control characters are sanitized as for any <see cref="Segment"/> text.
     /// No-op after <see cref="Commit"/>. No-op if <see cref="SetContent"/> was already called.
     /// </summary>
     void AppendText(string text);

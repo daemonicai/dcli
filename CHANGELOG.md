@@ -24,7 +24,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   text could previously defeat the synchronized-output fence, reposition the cursor, or trigger
   an OSC handler — silently breaking dcli's rendering invariants.
 
+### Fixed
+
+- **A streaming live block taller than the live window is no longer lost**
+  ([#14](https://github.com/daemonicai/dcli/issues/14)). Overflow used to commit an open
+  `ILiveBlock` into scrollback, detaching it, so every later `AppendText`, `SetContent` and `Commit`
+  was silently dropped and long replies were cut off after about one screen. Now an open block is
+  only ever committed by its consumer: while it is taller than the live window, the window shows its
+  newest rows, and on `Commit` its full final content flows into scrollback once, in order. Content
+  appended after an open block waits behind it. Several blocks may stream at once, so **always call
+  `Commit()`, including on error and cancellation paths**: an uncommitted block holds back everything
+  after it from scrollback.
+
 ### Changed
+
+- **BREAKING (behavioural) — `ILiveBlock.AppendText` treats `\n` and `\r\n` as line breaks.**
+  Streamed text used to render as one wrapped paragraph (newlines became spaces) until `SetContent`
+  replaced it. Each line now renders separately, even when a break is split across appends. Other
+  control characters are still sanitized.
 
 - **BREAKING (behavioural) — `Segment` text is sanitized at construction.** Control and escape
   bytes in the `text` argument are neutralized before storage:

@@ -12,9 +12,10 @@ namespace Dcli.Internal.Scrollback;
 /// thread (via <see cref="RenderLoop.ILoopCommand"/> apply). No synchronization is required.
 /// </para>
 /// <para>
-/// While live the block renders its current accumulated text. After <see cref="Commit"/> the
-/// object is removed from the live list; its final rendered rows were already flushed into the
-/// commit queue and the object itself may be dropped.
+/// While live the block renders its current accumulated text. While it is open (not committed)
+/// it is never committed by overflow: a block taller than the live window is clipped to its
+/// newest rows instead. After <see cref="Commit"/> the object drains from the live list like any
+/// other content, emitting its full final rows once, and may then be dropped.
 /// </para>
 /// <para>
 /// A committed block that has not been replaced still renders its accumulated text; a block
@@ -26,6 +27,14 @@ internal sealed class LiveBlock : ILineObject
     // When _replacedLines is non-null, Render() uses those instead of _text.
     private readonly StringBuilder _text = new();
     private IReadOnlyList<Line>? _replacedLines;
+
+    // Render cache for appended text. Lines ended by a '\n' never change, so their wrapped rows
+    // are kept for the width they were wrapped at; each frame only re-wraps the growing last
+    // line. Without this, a long open block re-wrapped its whole text every frame.
+    private readonly List<Line> _finishedRows = [];
+    private int _finishedLength;
+    private int _finishedLineCount;
+    private int _cachedWidth = -1;
 
     /// <summary>Whether <see cref="Commit"/> has been called.</summary>
     internal bool IsCommitted { get; private set; }
@@ -59,6 +68,7 @@ internal sealed class LiveBlock : ILineObject
 
         ArgumentNullException.ThrowIfNull(lines);
         _replacedLines = lines;
+        ResetCache(-1);
     }
 
     /// <summary>
@@ -81,11 +91,47 @@ internal sealed class LiveBlock : ILineObject
             return result;
         }
 
-        // Render the accumulated text as a single logical line of one plain segment.
-        string txt = _text.ToString();
-        Line line = txt.Length == 0
+        // Lines are split at render time, not append time, so a "\r\n" or "\n" that arrives
+        // across two appends breaks exactly as it would in one. Any other control characters are
+        // still neutralised by the Segment constructor.
+        if (width != _cachedWidth)
+            ResetCache(width);
+
+        // Move newly finished lines (those now ended by a '\n') into the cache.
+        string pending = _text.ToString(_finishedLength, _text.Length - _finishedLength);
+        int start = 0;
+        int newline;
+        while ((newline = pending.IndexOf('\n', start)) >= 0)
+        {
+            _finishedRows.AddRange(WrapPiece(pending[start..newline], width));
+            _finishedLineCount++;
+            start = newline + 1;
+        }
+
+        _finishedLength += start;
+        string tail = pending[start..];
+
+        // A trailing '\n' ends the last line; it does not start an empty one.
+        if (tail.TrimEnd('\r').Length == 0 && _finishedLineCount > 0)
+            return [.. _finishedRows];
+
+        return [.. _finishedRows, .. WrapPiece(tail, width)];
+    }
+
+    private void ResetCache(int width)
+    {
+        _finishedRows.Clear();
+        _finishedLength = 0;
+        _finishedLineCount = 0;
+        _cachedWidth = width;
+    }
+
+    private static IReadOnlyList<Line> WrapPiece(string piece, int width)
+    {
+        string text = piece.TrimEnd('\r');
+        Line line = text.Length == 0
             ? new Line(Array.Empty<Segment>())
-            : new Line([new Segment(txt)]);
+            : new Line([new Segment(text)]);
         return LineWrapper.Wrap(line, width);
     }
 }

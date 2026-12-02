@@ -23,13 +23,11 @@ already promise "Newlines split it into rows".
   block's full final content — replacement included — flows into native scrollback once, with no rows
   lost or duplicated.
 - Objects appended after an open live block stay behind it in order, and are never committed before it.
-- **An abandoned open block can't stall output forever.** Two safety valves, for a block whose consumer
-  never calls `Commit` (stream error, cancellation, a missed call):
-  - **Pressure valve:** when the content queued behind an open live block fills the live window on its
-    own, the open block is committed as it stands, and output flows again.
-  - **New block commits old:** `BeginLive` commits any earlier live block that is still open.
-
-  A block committed either way behaves as if its consumer had called `Commit`: its handle goes inert.
+- **Only the consumer commits a live block.** Several may stream at once (dmon-core-next streams parent
+  and child runs concurrently). A block that is never committed holds back the output behind it from
+  scrollback until it commits, and then everything flows out in order. Consumers must `Commit` on every
+  path, including errors and cancellation. Safety valves that auto-committed a block were tried and
+  dropped, because they cut off concurrent streams (see design.md).
 - **`AppendText` treats `\n` and `\r\n` as line breaks**, rendering each line separately. Other control
   characters stay sanitized as before. **BREAKING (behavioural):** text that previously rendered as one
   wrapped paragraph now breaks at its newlines.
@@ -45,9 +43,8 @@ None.
 
 ### Modified Capabilities
 
-- `inline-scrollback`: the commit horizon no longer commits an open live block except through the
-  pressure valve; the live streaming block gains overflow, late-update, auto-commit and newline
-  behaviour.
+- `inline-scrollback`: the commit horizon no longer commits an open live block; the live streaming
+  block gains overflow, late-update, consumer-only-commit and newline behaviour.
 
 ## Impact
 

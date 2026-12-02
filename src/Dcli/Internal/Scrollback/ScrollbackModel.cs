@@ -21,10 +21,9 @@ namespace Dcli.Internal.Scrollback;
 /// <para>
 /// <strong>Open live blocks:</strong> overflow never commits a <see cref="LiveBlock"/> that is
 /// still open, nor anything behind it. If what remains is taller than <c>maxHeight</c>, the
-/// window shows its newest (bottom) rows. Two valves stop an abandoned open block holding back
-/// output forever: the pressure valve in <see cref="PrePaint"/> commits it once the rows behind
-/// it fill the window on their own, and <see cref="InsertLiveBlock"/> commits it when the next
-/// live block begins.
+/// window shows its newest (bottom) rows. Only the consumer commits an open block: several may
+/// stream at once, so committing one on the library's initiative would drop its later updates.
+/// A block that is never committed holds back everything behind it from native scrollback.
 /// </para>
 /// <para>
 /// <strong>Per-frame lifecycle for <see cref="RenderModel.NewlyCommittedRows"/>:</strong>
@@ -61,36 +60,13 @@ internal sealed class ScrollbackModel
 
     /// <summary>
     /// Begins a new live block, appends it to the live tail, and returns it for mutation.
-    /// Any earlier live block that is still open is committed first (see <see cref="InsertLiveBlock"/>).
     /// </summary>
     internal LiveBlock BeginLive(RenderModel model)
     {
         LiveBlock block = new();
-        InsertLiveBlock(block, model);
-        return block;
-    }
-
-    /// <summary>
-    /// Appends a pre-created live block to the live tail, first committing every earlier live
-    /// block that is still open, as if its consumer had called <see cref="LiveBlock.Commit"/>.
-    /// </summary>
-    /// <remarks>
-    /// An open live block is never committed by overflow, so a block its consumer abandoned (a
-    /// stream error, a cancelled reply) would otherwise hold back all later output. Starting the
-    /// next block is the natural point to let it go.
-    /// </remarks>
-    internal void InsertLiveBlock(LiveBlock block, RenderModel model)
-    {
-        ArgumentNullException.ThrowIfNull(block);
-
-        foreach (ILineObject obj in _liveObjects)
-        {
-            if (obj is LiveBlock { IsCommitted: false } open)
-                open.Commit();
-        }
-
         _liveObjects.Add(block);
         model.MarkDirty();
+        return block;
     }
 
     /// <summary>
@@ -243,21 +219,13 @@ internal sealed class ScrollbackModel
 
         // Then drain additional objects until we fit within maxHeight, stopping at the first
         // open LiveBlock: its consumer can still mutate it, so committing it would detach the
-        // handle and lose every later update. Pressure valve: if the rows behind that open
-        // block fill the window on their own (the block is entirely off-screen), the block is
-        // treated as abandoned and committed as it stands.
+        // handle and lose every later update. Everything behind it waits, to keep order.
         while (totalRows > maxHeight && commitCount < rendered.Count)
         {
             (ILineObject obj, IReadOnlyList<Line> rows) = rendered[commitCount];
 
-            if (obj is LiveBlock { IsCommitted: false } open)
-            {
-                int rowsBehind = totalRows - rows.Count;
-                if (rowsBehind == 0 || rowsBehind < maxHeight)
-                    break;
-
-                open.Commit();
-            }
+            if (obj is LiveBlock { IsCommitted: false })
+                break;
 
             _pendingCommittedRows.AddRange(rows);
             totalRows -= rows.Count;

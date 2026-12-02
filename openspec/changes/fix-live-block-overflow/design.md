@@ -40,22 +40,21 @@ preserves scrollback order.
   flushed offset across resizes. Emmz chose newest-rows instead.
 - **Commit objects behind the open block past it.** Would reorder scrollback. Rejected.
 
-### Safety valves for a block that is never committed
+### No safety valves: only the consumer commits an open block
 
 Stopping overflow at an open block means a block whose consumer never calls `Commit` (stream error,
-cancellation, a bug) would hold back all later output indefinitely: only the last screenful shows and
-nothing reaches scrollback. Emmz chose two valves (raised by a side review):
+cancellation, a bug) holds back all later output: only the newest screenful shows, and nothing reaches
+scrollback until it commits. Nothing is lost, though: on commit everything flows out in order.
 
-- **Pressure valve, in `PrePaint`.** After committing what's in front of the first open block, measure the
-  rows *behind* it. If there is at least one such row and they number `≥ maxHeight` — the open block is
-  no longer visible at all — commit it (`LiveBlock.Commit()`), drain its rows, and re-run the loop (the
-  next open block, if any, gets the same treatment). The "at least one row" clause keeps an open block
-  alone in a zero-height window open, as the zero-height scenario requires.
-- **`BeginLive` commits earlier open blocks**, on the loop thread in the command that inserts the new
-  block, before inserting it. This covers "error, then the next reply" without waiting for pressure.
+Two valves were specified and built in §2, then removed in §5:
+- **Pressure valve:** commit an open block once the rows behind it fill the window.
+- **`BeginLive` commits earlier open blocks.**
 
-Both reuse `LiveBlock.Commit()`, so the handle goes inert exactly as after a consumer `Commit`. No event
-is raised: commit is fire-and-forget today, and adding an event is a public API change (out of scope).
+Both broke a real consumer. `dmon-core-next` (`Transcript.cs`) keeps one live block per run and
+streams parent and child runs concurrently. Either valve would commit the parent's block mid-stream and
+silently drop its later text, which is the issue #14 symptom again. Emmz chose to drop both: a delay in
+reaching scrollback is recoverable, lost text is not. The docs and `ILiveBlock` remarks tell consumers
+to `Commit` on every path, including errors and cancellation.
 
 *Alternative considered:* a timeout on inactivity. Rejected — it needs a clock in the scrollback model and
 would cut off a slow but healthy stream.
@@ -81,11 +80,8 @@ for `\r` at a chunk end and gains nothing.
 
 - [The top of a long streaming reply can't be scrolled to until it commits] → accepted trade-off of the
   chosen behaviour; documented in `docs/scrollback.md`.
-- [The pressure valve commits a healthy block if a consumer appends a screenful of other content while
-  streaming] → only when the block is entirely pushed off-screen, at which point keeping it open shows
-  nothing anyway; documented.
-- [Consumer isn't told its block was force-committed] → handle calls become no-ops, which is already the
-  documented post-`Commit` behaviour; docs tell consumers to `Commit` on every path regardless.
+- [A consumer that never commits a block stalls scrollback behind it] → accepted (see Decisions);
+  documented as a consumer obligation, and nothing is lost once the block commits.
 - [Re-rendering a very long open block every frame costs more] → it already re-renders the whole block
   every frame today; clipping does not add work. Not addressed here.
 - [Consumers relying on `\n`-as-space in `AppendText`] → marked BREAKING (behavioural) in the changelog;

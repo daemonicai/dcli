@@ -186,115 +186,87 @@ public sealed class LiveBlockOverflowTests
         Assert.Equal(["r1", "r2", "r3", "r4"], Texts(model.NewlyCommittedRows));
     }
 
-    // ─── 2.4: pressure valve ─────────────────────────────────────────────────
+    // ─── 5.1: no safety valves — only the consumer commits ───────────────────
 
     [Fact]
-    public void AbandonedBlockIsCommittedWhenContentBehindFillsWindow()
+    public void UncommittedBlockHoldsBackLaterOutputUntilItCommits()
     {
         RenderModel model = MakeModel(cols: 80, rows: 3);
         ScrollbackModel sm = new();
+        List<string> emitted = [];
+
+        void Frame()
+        {
+            sm.PrePaint(model);
+            emitted.AddRange(Texts(model.NewlyCommittedRows));
+            sm.ClearCommitted(model);
+        }
 
         LiveBlock block = sm.BeginLive(model);
-        block.AppendText("abandoned");
-        sm.Append(new TextBlock(PlainLine("L1")), model);
-        sm.Append(new TextBlock(PlainLine("L2")), model);
-        sm.Append(new TextBlock(PlainLine("L3")), model);
-        sm.PrePaint(model);
-
-        Assert.True(block.IsCommitted);
-        Assert.Equal(["abandoned"], Texts(model.NewlyCommittedRows));
-        Assert.Equal(["L1", "L2", "L3"], Texts(model.LiveWindowRows));
-
-        sm.ClearCommitted(model);
-        sm.Append(new TextBlock(PlainLine("L4")), model);
-        sm.PrePaint(model);
-
-        Assert.Equal(["L1"], Texts(model.NewlyCommittedRows));
-        Assert.Equal(["L2", "L3", "L4"], Texts(model.LiveWindowRows));
-    }
-
-    [Fact]
-    public void HandleIsInertAfterPressureValveCommit()
-    {
-        RenderModel model = MakeModel(cols: 80, rows: 2);
-        ScrollbackModel sm = new();
-
-        LiveBlock block = sm.BeginLive(model);
-        block.AppendText("abandoned");
-        sm.Append(new TextBlock(PlainLine("L1")), model);
-        sm.Append(new TextBlock(PlainLine("L2")), model);
-        sm.PrePaint(model);
-        Assert.True(block.IsCommitted);
-
-        block.AppendText(" more");
-        block.SetContent([PlainLine("replaced")]);
-
-        Assert.Equal(["abandoned"], Texts(block.Render(80)));
-    }
-
-    [Fact]
-    public void FewerRowsBehindThanWindowLeavesBlockOpen()
-    {
-        RenderModel model = MakeModel(cols: 5, rows: 3);
-        ScrollbackModel sm = new();
-
-        LiveBlock block = sm.BeginLive(model);
-        block.AppendText(_fourRows);
-        sm.Append(new TextBlock(PlainLine("L1")), model);
-        sm.Append(new TextBlock(PlainLine("L2")), model);
-        sm.PrePaint(model);
+        block.AppendText("open");
+        for (int i = 1; i <= 5; i++)
+            sm.Append(new TextBlock(PlainLine($"L{i}")), model);
+        Frame();
 
         Assert.False(block.IsCommitted);
+        Assert.Empty(emitted);
+        Assert.Equal(["L3", "L4", "L5"], Texts(model.LiveWindowRows));
+
+        block.AppendText(" still");
+        sm.CommitLiveBlock(block, model);
+        Frame();
+
+        Assert.Equal(["open still", "L1", "L2"], emitted);
+        Assert.Equal(["L3", "L4", "L5"], Texts(model.LiveWindowRows));
+    }
+
+    [Fact]
+    public void BeginLiveLeavesEarlierOpenBlocksOpen()
+    {
+        RenderModel model = MakeModel(cols: 80, rows: 10);
+        ScrollbackModel sm = new();
+
+        LiveBlock parent = sm.BeginLive(model);
+        parent.AppendText("parent");
+        LiveBlock child = sm.BeginLive(model);
+        child.AppendText("child");
+        parent.AppendText(" more");
+        sm.PrePaint(model);
+
+        Assert.False(parent.IsCommitted);
+        Assert.False(child.IsCommitted);
         Assert.Empty(model.NewlyCommittedRows);
-        Assert.Equal(["FGHIJ", "L1", "L2"], Texts(model.LiveWindowRows));
-    }
-
-    // ─── 2.5: a new live block commits earlier open ones ─────────────────────
-
-    [Fact]
-    public void BeginLiveCommitsEarlierOpenBlock()
-    {
-        RenderModel model = MakeModel(cols: 80, rows: 10);
-        ScrollbackModel sm = new();
-
-        LiveBlock first = sm.BeginLive(model);
-        first.AppendText("first");
-        LiveBlock second = sm.BeginLive(model);
-        second.AppendText("second");
-        sm.PrePaint(model);
-
-        Assert.True(first.IsCommitted);
-        Assert.False(second.IsCommitted);
-        Assert.Equal(["first"], Texts(model.NewlyCommittedRows));
-        Assert.Equal(["second"], Texts(model.LiveWindowRows));
-
-        first.AppendText(" late");
-        Assert.Equal(["first"], Texts(first.Render(80)));
+        Assert.Equal(["parent more", "child"], Texts(model.LiveWindowRows));
     }
 
     [Fact]
-    public void InsertLiveBlockCommitsEveryEarlierOpenBlockInOrder()
+    public void ConcurrentBlocksBothKeepUpdatesWhenBehindContentOverflows()
     {
-        RenderModel model = MakeModel(cols: 80, rows: 10);
+        RenderModel model = MakeModel(cols: 80, rows: 3);
         ScrollbackModel sm = new();
+        List<string> emitted = [];
 
-        LiveBlock a = new();
-        LiveBlock b = new();
-        LiveBlock c = new();
-        sm.InsertLiveBlock(a, model);
-        a.AppendText("a");
-        sm.Append(new TextBlock(PlainLine("between")), model);
-        sm.InsertLiveBlock(b, model);
-        b.AppendText("b");
-        sm.InsertLiveBlock(c, model);
-        c.AppendText("c");
-        sm.PrePaint(model);
+        void Frame()
+        {
+            sm.PrePaint(model);
+            emitted.AddRange(Texts(model.NewlyCommittedRows));
+            sm.ClearCommitted(model);
+        }
 
-        Assert.True(a.IsCommitted);
-        Assert.True(b.IsCommitted);
-        Assert.False(c.IsCommitted);
-        // Only the front committed block sweeps immediately; the rest keep their order.
-        Assert.Equal(["a"], Texts(model.NewlyCommittedRows));
-        Assert.Equal(["between", "b", "c"], Texts(model.LiveWindowRows));
+        LiveBlock parent = sm.BeginLive(model);
+        parent.AppendText("p1");
+        LiveBlock child = sm.BeginLive(model);
+        child.SetContent([PlainLine("c1"), PlainLine("c2"), PlainLine("c3"), PlainLine("c4")]);
+        Frame();
+
+        parent.AppendText(" p2");
+        sm.CommitLiveBlock(child, model);
+        Frame();
+        Assert.Empty(emitted);
+
+        sm.CommitLiveBlock(parent, model);
+        Frame();
+
+        Assert.Equal(["p1 p2", "c1", "c2", "c3", "c4"], emitted);
     }
 }

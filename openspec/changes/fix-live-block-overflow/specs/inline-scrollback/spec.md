@@ -15,7 +15,7 @@ The library SHALL maintain a live, re-renderable window no taller than `terminal
 
 #### Scenario: Overflow stops at an open live block
 - **WHEN** the live window overflows and a live block that has not been committed is in the live list
-- **THEN** only line-objects in front of that live block are committed, and the live block and everything after it stay live, unless the pressure valve applies
+- **THEN** only line-objects in front of that live block are committed, and the live block and everything after it stay live
 
 ## ADDED Requirements
 
@@ -52,27 +52,20 @@ WHEN a live block taller than the live window is committed, its complete final r
 - **WHEN** an overflowed live block's content is replaced and the block is then committed
 - **THEN** the replacement content, not the appended text, is what flows into native scrollback
 
-### Requirement: Content behind an open live block forces it to commit
-WHEN the rows of the line-objects after an open live block are at least one row and at least the live window height, the library SHALL commit that live block with its current content, as if its consumer had called `Commit`, so later output can reach native scrollback.
+### Requirement: Only the consumer commits a live block
+The library SHALL NOT commit a live block on its own initiative. Several live blocks MAY be open at once, and each SHALL stay open, accepting updates, until its consumer commits it. Content behind an open live block SHALL wait behind it, in order.
 
-#### Scenario: Abandoned block is pushed out
-- **WHEN** a live block is never committed and lines appended after it fill the live window
-- **THEN** the live block's content flows into native scrollback, followed in order by the lines that overflow
+#### Scenario: Concurrent blocks keep streaming
+- **WHEN** a second live block is begun while an earlier one is open, and text is then appended to the earlier one
+- **THEN** both blocks stay open and the appended text appears in the earlier block
 
-#### Scenario: Handle is inert after a forced commit
-- **WHEN** a live block has been committed by the pressure valve and its consumer then calls `AppendText`, `SetContent` or `Commit`
-- **THEN** the call has no effect
+#### Scenario: Uncommitted block holds back later output
+- **WHEN** an open live block has more content behind it than fits in the live window
+- **THEN** none of that content reaches native scrollback, and the live window shows the newest rows
 
-#### Scenario: Small trailing content does not force a commit
-- **WHEN** an open live block has fewer rows behind it than the live window height
-- **THEN** the live block stays open
-
-### Requirement: Beginning a live block commits earlier open blocks
-WHEN a new live block is begun, the library SHALL commit every earlier live block that is still open, with its current content, as if its consumer had called `Commit`.
-
-#### Scenario: Error then next reply
-- **WHEN** a live block is left open and the consumer begins a new live block
-- **THEN** the earlier block is committed before the new block and its later handle calls have no effect
+#### Scenario: Held-back output flows on commit
+- **WHEN** the consumer commits a live block that was holding back later output
+- **THEN** the block's content and then the held-back content flow into native scrollback in order, each row exactly once
 
 ### Requirement: Appended newlines break lines
 `AppendText` SHALL treat `\n` and `\r\n` in appended text as line breaks, rendering the text between breaks as separate lines that each wrap independently. Other control characters SHALL remain sanitized as for any segment text.

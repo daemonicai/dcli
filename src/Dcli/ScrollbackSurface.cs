@@ -23,11 +23,10 @@ namespace Dcli;
 /// native scrollback when it commits.
 /// </para>
 /// <para>
-/// Always call <see cref="Commit"/>, including on error and cancellation paths: an open block
-/// holds back output appended after it. As a safety net, the block is committed as it stands
-/// when the next <see cref="ScrollbackSurface.BeginLive"/> is called, or when content appended
-/// after it fills the live window on its own. After either, the handle is inert, exactly as
-/// after <see cref="Commit"/>.
+/// Several blocks may be open and streaming at once; dcli never commits one on its own. So
+/// always call <see cref="Commit"/>, including on error and cancellation paths: an open block
+/// holds back everything appended after it from native scrollback (only the newest screenful is
+/// shown) until it commits, and then all of it flows into scrollback in order.
 /// </para>
 /// </remarks>
 public interface ILiveBlock
@@ -275,7 +274,8 @@ public sealed class ScrollbackSurface : IScrollback
 
         void ILoopCommand.Apply(RenderModel model)
         {
-            model.Scrollback.InsertLiveBlock(_block, model);
+            model.Scrollback.Append(_block, model);
+            model.MarkDirty();
         }
     }
 

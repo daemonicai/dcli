@@ -24,6 +24,13 @@
 - [ ] 4.2 Update `docs/scrollback.md` (live block stays live while open; overflow shows the newest rows; top is scrollable after commit; always `Commit` on every path, including errors and cancellation; the two safety valves) and `docs/api-reference.md`; verify the documented `AppendText` newline behaviour matches the tests
 - [ ] 4.3 Add `CHANGELOG.md` `[Unreleased]` entries: `### Fixed` for issue #14 and `### Changed` **BREAKING (behavioural)** for `AppendText` newlines; verify `make gates` → `GATES_EXIT:0`
 
+## 5. Review fixes: concurrent live blocks
+
+Emmz's call (2026-12-02): drop both safety valves. dmon-core-next streams parent and child runs into concurrent live blocks, and either valve would cut off the parent's block and drop its later text. Built before §4 is finished, since the §4 docs depend on it. §4.2's "the two safety valves" now means: state that there are none and that consumers must `Commit`.
+
+- [x] 5.1 Remove the pressure valve from `PrePaint` and the commit-earlier-blocks loop (`InsertLiveBlock`), restoring plain insertion on both `BeginLive` paths; replace the valve tests in `LiveBlockOverflowTests.cs` with tests that an uncommitted block with a screenful behind it stays open, later output stays behind it with nothing committed, and after `Commit` everything flushes once in order; and that two open blocks both keep accepting updates
+- [x] 5.2 Remove the two valve requirements from the spec delta and the "unless the pressure valve applies" clause; update proposal.md, design.md and the `ILiveBlock`/`ScrollbackModel` XML docs to match; verify `openspec validate fix-live-block-overflow --strict` and `make gates` → `GATES_EXIT:0`
+
 ## Workflow follow-up
 
 - Open a PR that closes #14.

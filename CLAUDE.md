@@ -58,10 +58,16 @@ to need breaking one, stop and ask.
 
 ## OpenSpec workflow
 
-<!-- emmz-setup: 0.1.7 -->
+<!-- emmz-setup: 0.2.0 -->
 
 Changes are tracked with OpenSpec. Build them with `/openspec-apply-change`, following this loop on top of it.
 Notes go in the change's `devlog/` folder via `/emmz:devlog`.
+
+Every change is one GitHub issue and one pull request, linked by the change's `.github.json`. The repo
+(`tasks.md`, the devlog) is the source of truth; GitHub shows it. All GitHub operations follow
+`/emmz:github`. **Never merge a pull request**: the user always merges.
+
+Approval label: `approved`
 
 ### Gates
 
@@ -78,18 +84,26 @@ paraphrase them.
 
 ### Starting a change
 
-1. Ask which change to build, even if there is only one (`make changes`).
-2. Resume point: the newest devlog note's `## Next` and the first unticked task in `tasks.md`. In a
-   fresh session, `/emmz:pickup` does this and steps 3–5.
-3. `make deps` → `DEPS_EXIT:0`. If not, stop: offer to install what's missing, and hand any login to the
-   user as `! <cmd>` — never try to authenticate yourself.
-4. Clean working tree (unless resuming a recorded stop), `make validate` green, on branch
-   `change/<change-name>`.
-5. Read `proposal.md`, `design.md`, and the specs the change touches.
+One issue is one change. Work that needs more than one change is split into several issues, linked
+"blocked by" in the order they must land.
 
-A task that needs a tool, SDK, service or login not in `docs/dependencies.md` is a stop: ask before
-adding it. Once agreed, add its row there and its check to `make deps` in the same section commit, and
-say why in a devlog note.
+1. Find the work: `/emmz:pickup next` lists open issues; or the user names an issue or change.
+2. A new change starts with **`/emmz:start #<issue>`** (or `/emmz:start <description>` with no
+   issue), never with `openspec-propose` on its own. Start runs propose, then links everything:
+   branch `change/<issue>-<change-name>`, `.github.json`, the OpenSpec files committed and pushed, a
+   draft PR, and the task mirror on the issue.
+3. Resume point: the newest devlog note's `## Next` and the first unticked task in `tasks.md`. In a
+   fresh session, `/emmz:pickup` does this and steps 4–6.
+4. `make deps` → `DEPS_EXIT:0`. If not, stop: offer to install what's missing, and hand any login to the
+   user as `! <cmd>` — never try to authenticate yourself.
+5. Clean working tree (unless resuming a recorded stop), `make validate` green, on the change's branch
+   from `.github.json`.
+6. Read `proposal.md`, `design.md`, and the specs the change touches.
+
+A task that needs a new framework, library, tool, SDK, service or login is a stop: decide it with the
+user through `/emmz:architecture`'s mid-change mode. That records the decision (devlog note, `design.md`,
+`docs/dependencies.md`, `make deps`) in the same section commit, and posts the **architect comment** on
+the issue.
 
 ### Each section (`## N.` in `tasks.md`), in order
 
@@ -104,7 +118,7 @@ say why in a devlog note.
    later section turns green), recorded in the devlog note and the commit body.
 5. Tick the section's tasks and write the section-done devlog note. Assume the context will be cleared
    before the next section, so the note must be enough to resume from alone. Its `## Next` names the
-   next section and its first task (or the whole-change review, after the last section). It also records
+   next section and its first task (or the review, after the last section). It also records
    anything this session knows that the repo doesn't: the user's answers, gotchas you hit, deferred
    nits, decisions in flight. Then make **one commit** for the section:
    ```
@@ -113,7 +127,9 @@ say why in a devlog note.
    - N.1 <task summary>
    - N.2 <task summary>
    ```
-6. Run the **context check**, then carry on with the next section.
+6. Push, then **sync the task mirror** on the issue. If the PR carries the approval label and this
+   commit touches code, **clear the approval** and tell the user it needs re-approving.
+7. Run the **context check**, then carry on with the next section.
 
 **Context check.** Call the `context_usage` tool. At 40% or under, carry straight on. Over 40%, run
 `/emmz:handoff` so a cold session can resume from the repo alone, then call the `clear_and_pickup` tool
@@ -123,27 +139,48 @@ missing, run `/emmz:handoff` and end the turn by asking whether to `/clear` or r
 
 ### Finishing a change
 
+When the last section lands, run **`/emmz:finish`**, never `openspec-archive-change` on its own.
+Finish is re-entrant: each run works out the stage and does the next step. In outline:
+
 1. Self-review the whole change, `git diff <first-section-base>..HEAD`: duplicated abstractions,
    leftover scaffolding, cross-section drift, and whether the spec is genuinely satisfied.
-2. Write the change-done devlog note and report to the user. Then **offer** to run the `code-review`
-   skill on the change branch before archiving, and run it if they say yes.
-3. Fixes from either review don't land as loose commits. Add them to `tasks.md` as one or more new
-   sections (`## N+1. Review fixes: <theme>`), agree them with the user, and build them with the
-   section loop above, context checks included. Then return to step 2.
-4. Once the review is done or declined and no fix sections are open, **offer** `/openspec-archive-change`, and
-   wait for a yes.
+2. **Claude review.** Run the `code-review` skill with `--comment` on the PR, so findings land as
+   inline review threads. For each finding, agree with the user whether to fix, defer or drop it.
+   - **Fix:** add fix sections to `tasks.md` (`## N+1. Review fixes: <theme>`) and build them with the
+     section loop above. The loop doesn't touch the threads: the next `/emmz:finish` replies
+     `Fixed in <sha>` on each and resolves it.
+   - **Defer:** file a `tech-debt` issue, reply on the thread with the link, and resolve it.
+   - **Drop:** only with the user's agreement; reply saying why, and resolve it.
+3. Write the change-done devlog note, push, sync the mirror, mark the PR **ready for review**, and
+   tell the user it's ready for their check.
+4. **The user's review.** Their PR comments are review threads: handle each one as in step 2, then
+   tell them when every thread is resolved.
+5. When the PR carries the approval label, and only then: `/openspec-archive-change`, as one docs-only
+   commit (it doesn't clear approval). Push, sync the mirror, post the archived line, and tell the user
+   the PR is ready to merge. Never merge it.
+
+### Follow-ups and other repos
+
+- Out-of-scope work found mid-change is a stop (scope change). If the user says "not now", file a
+  `follow-up` issue with a priority they confirm, and record its number in a devlog note.
+- If the change needs something from another of the user's repos, file a `request` issue there (with
+  **What's needed** and **What to send back**), mark this change's issue blocked by it, write a
+  `stopped-…` devlog note, and hand off. When a `request` issue in *this* repo is the change being
+  finished, `/emmz:finish` posts the response; merging the PR closes the request and unblocks the
+  other repo.
 
 ### Stop and ask
 
 Stop when: a requirement is ambiguous or contradicts the spec or design; scope would change; a task
 needs human verification (real-terminal behaviour: raw-mode entry and restore, the
 `samples/Dcli.RawModeHarness` manual harness, visual correctness of a rendered frame, signal handling);
-or gates won't go green after two honest attempts.
+a new dependency is needed; or gates won't go green after two honest attempts.
 
 To stop: leave work uncommitted and tasks unticked; write a `stopped-…` devlog note stating exactly what
-blocked and the question; send a push notification if the tool is available; end the turn with the
-question — for human verification, a copy-pasteable recipe. Never decide a product question yourself
-and flag it afterwards.
+blocked and the question; raise the question in Panopticon or send a push notification, if either tool
+is available; end the turn with the question — for human verification, a copy-pasteable recipe. Never
+decide a product question yourself and flag it afterwards. Questions for the user never go on GitHub
+issues.
 
-Before the user ends a session or clears the context at any other point, run `/emmz:handoff`. Resume
-with `/emmz:pickup`.
+Before the user ends a session or clears the context at any other point, run `/emmz:handoff` (it
+pushes). Resume with `/emmz:pickup`.

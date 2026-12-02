@@ -194,6 +194,55 @@ public sealed class HeadlessTerminalTests
         Assert.Equal("b", second.Sink.LastModel.FixedRegion.Editor.Text);
     }
 
+    // ── fix-live-block-overflow — GitHub issue #14 regression ───────────────
+
+    [Fact]
+    public async Task StreamingLiveBlockTallerThanWindowKeepsUpdatesAndCommitsWhole()
+    {
+        await using HeadlessTerminal harness = await HeadlessTerminal.StartAsync(
+            new HeadlessTerminalOptions { InitialColumns = 100, InitialRows = 30 });
+
+        List<string> expectedTokens = [];
+        ILiveBlock block = harness.Terminal.Scrollback.BeginLive();
+
+        for (int i = 1; i <= 10; i++)
+        {
+            block.AppendText($"line {i}\n");
+            expectedTokens.AddRange(["line", $"{i}"]);
+        }
+
+        await harness.SettleAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(harness.Snapshot.LiveWindowRows.Count >= 10, "each streamed line renders on its own row");
+
+        string[] words = [.. Enumerable.Range(0, 400).Select(i => $"w{i:D3}")];
+        block.AppendText(string.Join(' ', words));
+        expectedTokens.AddRange(words);
+        await harness.SettleAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        block.AppendText("\nline 51");
+        expectedTokens.AddRange(["line", "51"]);
+        await harness.SettleAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        // The block overflowed the window but is still live: the newest row is visible.
+        FrameSnapshot streaming = harness.Snapshot;
+        Assert.Equal("line 51", RowText(streaming.LiveWindowRows[^1]));
+        Assert.Empty(harness.Sink.CommittedRows);
+
+        block.Commit();
+        await harness.SettleAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Scrollback received the whole block exactly once, in order, ending with line 51.
+        IReadOnlyList<Line> committed = harness.Sink.CommittedRows;
+        List<string> committedTokens = [.. committed
+            .SelectMany(row => RowText(row).Split(' ', StringSplitOptions.RemoveEmptyEntries))];
+
+        Assert.Equal(expectedTokens, committedTokens);
+        Assert.Equal("line 51", RowText(committed[^1]));
+        Assert.Empty(harness.Snapshot.LiveWindowRows);
+    }
+
+    private static string RowText(Line row) => string.Concat(row.Segments.Select(s => s.Text));
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static async Task<List<TerminalEvent>> DrainEventsAsync(

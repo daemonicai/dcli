@@ -27,7 +27,7 @@ tool for finished output.
 ## Live blocks — streaming, mutable content
 
 When you're streaming a response token-by-token, or building a block whose final form you don't
-know yet, use a **live block**. It stays mutable as long as it remains in the live window.
+know yet, use a **live block**. It stays mutable until you call `Commit()`, however tall it grows.
 
 ```csharp
 ILiveBlock block = terminal.Scrollback.BeginLive();
@@ -42,7 +42,7 @@ block.Commit();                // freeze it; it flows into native scrollback
 
 | Method | Effect |
 | --- | --- |
-| `AppendText(string)` | Append to the block's accumulation buffer. Newlines split it into rows. No-op after `SetContent` or `Commit`. |
+| `AppendText(string)` | Append to the block's accumulation buffer. `\n` and `\r\n` start a new line, even when a break is split across appends; other control characters are sanitized. No-op after `SetContent` or `Commit`. |
 | `SetContent(IReadOnlyList<Line>)` | Replace the whole block wholesale with styled lines. After this, `AppendText` is a no-op. |
 | `Commit()` | Freeze the block and remove it from the live window on the next paint; its final rows flow into scrollback. |
 
@@ -60,8 +60,36 @@ block.SetContent(RenderMarkdown(fullText));  // swap in the formatted version
 block.Commit();
 ```
 
-A typical loop has at most one live block open at a time. After `Commit()`, the handle is inert —
-start a new block for the next streamed item.
+After `Commit()`, the handle is inert — start a new block for the next streamed item.
+
+### Blocks taller than the live window
+
+An open live block is never pushed into scrollback on its own: only `Commit()` does that. If it grows
+taller than the live window, the window shows its **newest rows**, and every later `AppendText` or
+`SetContent` keeps landing. The top of a long block can't be scrolled back to while it streams; when it
+commits, its full final content (including any `SetContent` replacement) flows into native scrollback
+once, in order.
+
+### Several blocks at once — and always commit
+
+You can have several live blocks open and streaming at the same time (say, a reply and a tool's
+output); each stays open until you commit it. dcli never commits a block for you, so **always call
+`Commit()`, including on error and cancellation paths**. An open block holds back everything appended
+after it from native scrollback (only the newest screenful shows) until it commits. Then the block and
+everything behind it flow out, in order, with nothing lost.
+
+```csharp
+ILiveBlock block = terminal.Scrollback.BeginLive();
+try
+{
+    await foreach (string chunk in modelStream)
+        block.AppendText(chunk);
+}
+finally
+{
+    block.Commit();
+}
+```
 
 ## Collapsibles — one-way expandable blocks
 

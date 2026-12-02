@@ -90,10 +90,15 @@ ICollapsible  BeginCollapsible(Line summary, IReadOnlyList<Line> hiddenLines);
 A handle to an in-progress mutable block. All methods are fire-and-forget.
 
 ```csharp
-void AppendText(string text);                 // append to buffer; no-op after SetContent/Commit
+void AppendText(string text);                 // append to buffer; \n and \r\n break lines; no-op after SetContent/Commit
 void SetContent(IReadOnlyList<Line> lines);   // replace wholesale; AppendText becomes a no-op
 void Commit();                                // freeze; flows into native scrollback next paint
 ```
+
+A block stays open until `Commit()`, however tall it grows. Taller than the live window, it shows its
+newest rows. Several blocks may be open at once, and dcli never commits one for you. Always `Commit()`,
+including on errors and cancellation: an open block holds back what's appended after it. See
+[Scrollback](scrollback.md#several-blocks-at-once--and-always-commit).
 
 ### ICollapsible
 

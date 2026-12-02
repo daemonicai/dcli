@@ -20,9 +20,9 @@
 
 ## 4. Headless regression, docs and changelog
 
-- [ ] 4.1 Add a `HeadlessTerminalTests` regression reproducing issue #14 (100×30, `BeginLive`, 10 short lines, ~400 words, then `"\nline 51"`): verify `line 51` is in the live window, and after `Commit` the scrollback holds the full text once with `line 51` last
-- [ ] 4.2 Update `docs/scrollback.md` (live block stays live while open; overflow shows the newest rows; top is scrollable after commit; always `Commit` on every path, including errors and cancellation; the two safety valves) and `docs/api-reference.md`; verify the documented `AppendText` newline behaviour matches the tests
-- [ ] 4.3 Add `CHANGELOG.md` `[Unreleased]` entries: `### Fixed` for issue #14 and `### Changed` **BREAKING (behavioural)** for `AppendText` newlines; verify `make gates` → `GATES_EXIT:0`
+- [x] 4.1 Add a `HeadlessTerminalTests` regression reproducing issue #14 (100×30, `BeginLive`, 10 short lines, ~400 words, then `"\nline 51"`): verify `line 51` is in the live window, and after `Commit` the scrollback holds the full text once with `line 51` last
+- [x] 4.2 Update `docs/scrollback.md` (live block stays live while open; overflow shows the newest rows; top is scrollable after commit; always `Commit` on every path, including errors and cancellation; the two safety valves) and `docs/api-reference.md`; verify the documented `AppendText` newline behaviour matches the tests
+- [x] 4.3 Add `CHANGELOG.md` `[Unreleased]` entries: `### Fixed` for issue #14 and `### Changed` **BREAKING (behavioural)** for `AppendText` newlines; verify `make gates` → `GATES_EXIT:0`
 
 ## 5. Review fixes: concurrent live blocks
 
